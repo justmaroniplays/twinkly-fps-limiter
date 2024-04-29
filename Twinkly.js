@@ -596,29 +596,39 @@ class TwinklyProtocol {
 				device.log(`Y Max: ${Math.max(...yRoundingArray)}`);
 				device.log(`Y Min: ${Math.min(...yRoundingArray)}`);
 
-				this.configureDeviceLayout(deviceLayoutPacket, Math.max(...xRoundingArray), Math.max(...yRoundingArray));
+				this.configureDeviceLayout(deviceLayoutPacket, Math.max(...xRoundingArray), Math.max(...yRoundingArray), Math.min(...xRoundingArray), Math.min(...yRoundingArray));
 			}
 		});
 	}
 
-	configureDeviceLayout(deviceLayoutPacket, xMax, yMax) {
+	configureDeviceLayout(deviceLayoutPacket, xMax, yMax, xMin, yMin) {
 		const vLedNames = [];
 		const vLedPositions = [];
+		let xOffset = 0;
+		let yOffset = 0;
+		//let's try some math on this. minimum can be in the negatives or the positives. 
+		if(xMin < 0) {
+			xOffset = 0 - xMin;
+		}
+
+		if(yMin < 0) {
+			yOffset = 0 - yMin;
+		}
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
 
 		if(deviceLayoutPacket.source === "3d") {
 			for(let coordinate = 0; coordinate < Object.keys(deviceLayoutPacket.coordinates).length; coordinate++) {
-				const XCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].x+1) / xMax * (5*xScale));
-				const YCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].z+1) / yMax * (5*yScale));
+				const XCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].x + xOffset) / xMax * (5*xScale));
+				const YCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].z + yOffset) / yMax * (5*yScale));
 				vLedPositions.push([XCoordinate, YCoordinate]);
 				vLedNames.push(`LED ${coordinate+1}`);
 			}
 		} else if(deviceLayoutPacket.source === "2d") {
 			for(let coordinate = 0; coordinate < Object.keys(deviceLayoutPacket.coordinates).length; coordinate++) {
-				const XCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].x+1) / xMax * (5*xScale));
-				const YCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].y+1) / yMax * (5*yScale));
+				const XCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].x + xOffset) / xMax * (5*xScale));
+				const YCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].y + yOffset) / yMax * (5*yScale));
 				vLedPositions.push([XCoordinate, YCoordinate]);
 				vLedNames.push(`LED ${coordinate+1}`);
 			}
@@ -626,7 +636,7 @@ class TwinklyProtocol {
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
-		device.setSize([10*xScale + 1, 10*yScale + 1]);
+		device.setSize([10*xScale + Math.round(xOffset), 10*yScale + Math.round(yOffset)]);
 		device.setControllableLeds(this.getvLedNames(), this.getvLedPositions());
 	}
 

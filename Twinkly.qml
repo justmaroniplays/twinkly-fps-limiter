@@ -1,3 +1,5 @@
+import QtQuick.Layouts
+
 Item {
     anchors.fill: parent
 
@@ -8,10 +10,10 @@ Item {
 
 		Rectangle{
 			id: scanningItem
-			height: 100
-			width: childrenRect.width + 15
+			height: 50
+			width: 350
 			visible: service.controllers.length === 0
-			color: theme.background3
+			color: theme.background2
 			radius: theme.radius
 
 			BusyIndicator {
@@ -29,160 +31,178 @@ Item {
 				anchors.verticalCenter: parent.verticalCenter
 
 				Text{
-					color: theme.secondarytextcolor
+					color: "White"
 					text: "Searching network for Twinkly Devices..." 
 					font.pixelSize: 14
-					font.family: "Montserrat"
+					font.family: theme.secondaryfont
 				}
 				Text{
-					color: theme.secondarytextcolor
+					color: "White"
 					text: "This may take several minutes..." 
 					font.pixelSize: 14
-					font.family: "Montserrat"
+					font.family: theme.secondaryfont
 				}
+
 			}
-		}
+		}    
     
+         Pane {
+                width: 352
+                height: 136
+                padding: 8
+
+                background: Rectangle {
+                    color: theme.background2
+                    radius: 8
+                }
+
+                ColumnLayout {
+                    spacing: 4
+                    anchors.fill: parent
+
+                    Text{
+				        color: "White"
+				        text: "Manually Specify IP Address" 
+				        font.family: theme.primaryfont
+                        font.weight: Font.Bold
+                        font.pixelSize: 16
+                    }
+
+                    TextField {
+
+                        Layout.preferredWidth: 334
+			        	id: discoverIP
+			        	color: theme.secondarytextcolor
+			        	font.family: theme.secondaryfont
+
+			        	validator: RegularExpressionValidator {
+			        	    regularExpression:  /^((?:[0-1]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])\.){0,3}(?:[0-1]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])$/
+			        	}
+                        
+                        onEditingFinished: {
+			    			discovery.checkCachedDevice(discoverIP.text);
+			    		}
+
+                        background: Rectangle {
+                            color: theme.background3
+                            radius: 4
+                        }
+			        }
+
+                    SButton{
+                        Layout.alignment: Qt.AlignRight
+                        color: hovered ? Qt.darker("#531B1B", 1.5) : "#531B1B"
+                        label.font.pixelSize: 16
+                        label.text: "Clear IP Cache"
+
+                        onClicked : {
+                            cacheBurnBox.visible = true
+                        }
+                    }
+
+                }
+            }
+
         Repeater{
             model: service.controllers          
 
-            delegate: Item {
-                id: root
-                width: 250
-                height: content.height
-                property var device: model.modelData.obj
+            delegate: Pane {
+            id: root
+            width: 352 // set Width
+            height: contentHeight + padding * 2// dynamic height based on content
+            padding: 12
 
-                Rectangle {
+            background: Rectangle {
+                color: theme.background2
+                radius: 8
+            }
+            property var device: model.modelData.obj
+
+            property bool isExpanded: false // Use bool, int, real, etc over var for better performance
+
+            ColumnLayout{
+                width: parent.width
+                spacing: 4
+
+                Item{
                     width: parent.width
-                    height: parent.height
-                    color: Qt.lighter(theme.background2, 1.3)
-                    radius: 5
-                }
+                    height: 20
 
-                Column{
-                    id: content
-                    width: parent.width
-                    padding: 10
-                    spacing: 5
-
-                    Row{
-                        width: parent.width
-                        height: childrenRect.height
-
-                        Column{
-                            id: leftCol
-                            width: 250
-                            height: childrenRect.height
-                            spacing: 2
-
-                            Text{
-                                color: theme.primarytextcolor
-                                text: device.name
-                                font.pixelSize: 16
-                                font.family: "Poppins"
-                                font.weight: Font.Bold
-                            }
-
-                            Text{
-                                color: theme.secondarytextcolor
-                                text: "ID: " + device.id
-                            }
-
-                            Text{
-                                color: theme.secondarytextcolor
-                                text: "IP Address: " + (device.ip != "" ? device.ip : "Unknown")
-                            }
-                        }
+                    Text{
+                        id: deviceName
+                        color: theme.primarytextcolor
+                        text: root.device.name
+                        font.pixelSize: 16
+                        font.family: theme.primaryfont
+                        font.weight: Font.Bold
+                        verticalAlignment: Text.AlignVCenter
                     }
+
                 }
-            }  
+
+                Text{
+                    color: theme.secondarytextcolor
+                    text: "IP Address: " + root.device.ip ?? "Unknown"
+                }
+
+
+                Text{
+                    color: theme.secondarytextcolor
+                    text: `Id: ${root.device.id}`
+                }
+            }
+            }
+        }
+    }
+
+    //I'll burn this down once I get a better idea of how to do it.
+    //For now it'll serve its purpose.
+    Rectangle{
+    id: cacheBurnBox
+    height: 200
+	width: 520
+    radius: 8
+    color: theme.background2
+    visible: false
+
+        Text{
+            topPadding: 16
+            anchors.horizontalCenter: parent.horizontalCenter
+
+	    	color: "White"
+	    	text: "Are you sure you want to clear the cache?" 
+	    	font.pixelSize: 24
+	    	font.family: theme.primaryfont
+            wrapMode: Text.Wrap
+	    }
+
+        SButton{
+            width: 132
+            x: 122
+            y: 92
+
+            color: hovered ? Qt.darker(theme.background4, 1.5) : theme.background4
+            label.font.pixelSize: 24
+            label.text: "Go Back"
+
+            onClicked : {
+                cacheBurnBox.visible = false
+            }
         }
 
-		Rectangle {
-            width: 250
-            height: 110
-            color: Qt.lighter(theme.background2, 1.3)
-            radius: 5
+        SButton{
+            width: 132
+            x: 278
+            y: 92
 
-			Column{
-				spacing: 5
-				anchors.horizontalCenter: parent.horizontalCenter
-				anchors.verticalCenter: parent.verticalCenter
-				
-            	Label{
-            	    text: "Force Discovery Using IP Address: "
-            	    color: theme.primarytextcolor
-		    		font.family: "Poppins"
-		    		font.bold: true
-		    		font.pixelSize: 13
-            	}
+            color: hovered ? Qt.darker("#531B1B", 1.5) : "#531B1B"
+            label.font.pixelSize: 24
+            label.text: "I'm Sure"
 
-            	Rectangle {
-				width: 230
-				height: 35
-				radius: 5
-				border.color: "#1c1c1c"
-				border.width: 1
-				anchors.horizontalCenter: parent.horizontalCenter
-				color: Qt.lighter(theme.background1, 1.3)
-			    	TextField {
-			    		width: 180
-			    		leftPadding: 10
-			    		rightPadding: 10
-			    		id: discoverIP
-			    		color: theme.secondarytextcolor
-			    		font.family: "Poppins"
-			    		font.pixelSize: 15
-			    		verticalAlignment: Text.AlignHCenter
-			    		placeholderText: "IP Address"
-			    		onEditingFinished: {
-			    			discovery.forceDiscover(discoverIP.text);
-			    		}
-			    		validator: RegularExpressionValidator {
-			    			regularExpression:  /^((?:[0-1]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])\.){0,3}(?:[0-1]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])$/
-			    		}
-			    		background: Item {
-			    			width: parent.width
-			    			height: parent.height
-			    			Rectangle {
-			    				color: "transparent"
-			    				height: 1
-			    				width: parent.width
-			    				anchors.bottom: parent.bottom
-			    			}
-			    		}
-			    	}
-				}
-				Rectangle {
-					width: 230
-					height: 30
-					radius: 5
-					border.color: "#1c1c1c"
-					border.width: 1
-					anchors.horizontalCenter: parent.horizontalCenter
-					color: Qt.lighter(theme.background3, 1.3)
-					ToolButton {
-						height: 30
-						width: 230
-						font.family: "Poppins"
-						font.capitalization: Font.MixedCase
-						text: "Purge IP Cache"
-						
-						onClicked: {
-							discovery.purgeIPCache();
-						}
-						ToolTip.visible: hoverMouseArea.containsMouse;
-    					ToolTip.text: qsTr("Purge the list of saved IP's. Only do this if you are having issues.");
-						
-						MouseArea {
-							id: hoverMouseArea
-							anchors.fill: parent
-							hoverEnabled: true
-						}
-					}
-				}
-        	}
+            onClicked : {
+                discovery.purgeIPCache();
+                cacheBurnBox.visible = false
+            }
         }
-        
     }
 }
