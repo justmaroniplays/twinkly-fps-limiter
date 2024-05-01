@@ -467,7 +467,7 @@ class TwinklyProtocol {
 		XmlHttp.GetWithAuth(`http://${controller.ip}/xled/v1/led/out/brightness`, (xhr) => {
 			if(xhr.readyState === 4 && xhr.status === 200) {
 				const deviceBrightnessPacket = JSON.parse(xhr.response);
-				device.log(`Device Brightness Packet Code: ${deviceBrightnessPacket.code}`);
+				device.log(`Device Brightness Packet Code: ${this.statusCodes[deviceBrightnessPacket.code]}`);
 				device.log(`Device Brightness Value: ${deviceBrightnessPacket.value}`);
 				device.log(`Device Brightness Mode: ${deviceBrightnessPacket.mode }`);
 
@@ -482,7 +482,7 @@ class TwinklyProtocol {
 		XmlHttp.PostWithAuth(`http://${controller.ip}/xled/v1/led/out/brightness`, (xhr) => {
 			if(xhr.readyState === 4 && xhr.status === 200) {
 				const deviceBrightnessPacket = JSON.parse(xhr.response);
-				device.log(`Device Brightness Set Packet Code: ${deviceBrightnessPacket.code}`);
+				device.log(`Device Brightness Set Packet Code: ${this.statusCodes[deviceBrightnessPacket.code]}`);
 			}
 		}, {"mode" : mode, "type" : type, "value": value});
 	}
@@ -527,7 +527,7 @@ class TwinklyProtocol {
 		XmlHttp.PostWithAuth(`http://${controller.ip}/xled/v1/led/mode`, (xhr) => {
 			if(xhr.readyState === 4 && xhr.status === 200) {
 				const deviceCurrentEffectSetPacket = JSON.parse(xhr.response);
-				device.log(`Device Mode Set Packet Code: ${deviceCurrentEffectSetPacket.code}`);
+				device.log(`Device Mode Set Packet Code: ${this.statusCodes[deviceCurrentEffectSetPacket.code]}`);
 			}
 		}, {"mode" : LEDMode});
 	}
@@ -536,7 +536,7 @@ class TwinklyProtocol {
 		XmlHttp.PostWithAuth(`http://${controller.ip}/xled/v1/led/effects/current`, (xhr) => {
 			if(xhr.readyState === 4 && xhr.status === 200) {
 				const deviceCurrentEffectSetPacket = JSON.parse(xhr.response);
-				device.log(`Device Current Effect Set Packet Code: ${deviceCurrentEffectSetPacket.code}`);
+				device.log(`Device Current Effect Set Packet Code: ${this.statusCodes[deviceCurrentEffectSetPacket.code]}`);
 			}
 		}, {"preset_id" : preset_id});
 	}
@@ -563,21 +563,6 @@ class TwinklyProtocol {
 		});
 	}
 
-	fetchDeviceLayoutType() {
-		XmlHttp.GetWithAuth(`http://${controller.ip}/xled/v1/led/layout/full`, (xhr) => {
-			if(xhr.readyState !== 4 && xhr.status !== 200) {
-				return;
-			}
-
-			const deviceLayoutPacket = JSON.parse(xhr.response);
-			device.log(`Device Layout Packet Code: ${deviceLayoutPacket.code}`);
-
-			device.log(`Device Layout Source: ${deviceLayoutPacket.source}`);
-
-			this.findValuesToUse(deviceLayoutPacket);
-		});
-	}
-
 	getArrayMinMax(array){
 		return {min: Math.min(...array), max: Math.max(...array)};
 	}
@@ -594,6 +579,27 @@ class TwinklyProtocol {
 		}
 
 		return diffArray.sort((a, b) => b[1] - a[1]).splice(0, 2);
+	}
+
+	fetchDeviceLayoutType() {
+		XmlHttp.GetWithAuth(`http://${controller.ip}/xled/v1/led/layout/full`, (xhr) => {
+			if(xhr.readyState !== 4 && xhr.status !== 200) {
+				return;
+			}
+
+			const deviceLayoutPacket = JSON.parse(xhr.response);
+			device.log(`Device Layout Packet Code: ${this.statusCodes[deviceLayoutPacket.code]}`);
+
+			device.log(`Device Layout Source: ${deviceLayoutPacket.source}`);
+
+			if(deviceLayoutPacket.source !== "3d" || deviceLayoutPacket.source !== "2d") {
+				device.notify("Device Not Mapped In App!", "Please map this device with the Twinkly app!", 1);
+
+				return;
+			}
+
+			this.findValuesToUse(deviceLayoutPacket);
+		});
 	}
 
 	findValuesToUse(deviceLayoutPacket) {
@@ -615,7 +621,6 @@ class TwinklyProtocol {
 		};
 
 		const largestAxes = this.getAxesToUse(diffValues);
-		device.log(largestAxes);
 
 		this.configureDeviceLayout(deviceLayoutPacket, largestAxes);
 	}
@@ -639,7 +644,7 @@ class TwinklyProtocol {
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
-		device.setSize([10*xScale, 10*yScale]);
+		device.setSize([10*xScale + 1, 10*yScale + 1]);
 		device.setControllableLeds(this.getvLedNames(), this.getvLedPositions());
 	}
 
@@ -665,10 +670,12 @@ class TwinklyProtocol {
 	}
 
 	sendGen1RTFrame(numberOfLEDs, RGBData) {
-		udp.send(controller.ip, 7777, [0x01].concat(this.getDecodedAuthenticationToken()).concat(numberOfLEDs).concat(RGBData)); //I Require users
+		udp.send(controller.ip, 7777, [0x01].concat(this.getDecodedAuthenticationToken()).concat(numberOfLEDs).concat(RGBData));
+		//I Require users
 	}
 	sendGen2RTFrame(numberOfLEDs, RGBData) {
-		udp.send(controller.ip, 7777, [0x02].concat(this.getDecodedAuthenticationToken()).concat(numberOfLEDs).concat(RGBData)); //I Still Require Users. Both of these should work but I need to do some tinkering.
+		udp.send(controller.ip, 7777, [0x02].concat(this.getDecodedAuthenticationToken()).concat(numberOfLEDs).concat(RGBData));
+		//I Still Require Users. Both of these should work but I need to do some tinkering.
 	}
 	sendGen3RTFrame(packetIDX, RGBData) {
 		udp.send(controller.ip, 7777, [0x03].concat(this.getDecodedAuthenticationToken()).concat([0x00, 0x00, packetIDX]).concat(RGBData));
