@@ -565,78 +565,81 @@ class TwinklyProtocol {
 
 	fetchDeviceLayoutType() {
 		XmlHttp.GetWithAuth(`http://${controller.ip}/xled/v1/led/layout/full`, (xhr) => {
-			if(xhr.readyState === 4 && xhr.status === 200) {
-				const deviceLayoutPacket = JSON.parse(xhr.response);
-				device.log(`Device Layout Packet Code: ${deviceLayoutPacket.code}`);
-
-				device.log(`Device Layout Source: ${deviceLayoutPacket.source}`);
-
-
-				const xRoundingArray = [];
-				const yRoundingArray = [];
-
-				if(deviceLayoutPacket.source === "3d") {
-					for(const coordinate in deviceLayoutPacket.coordinates) {
-						const XCoordinate = deviceLayoutPacket.coordinates[coordinate].x;
-						const YCoordinate = deviceLayoutPacket.coordinates[coordinate].z;
-						xRoundingArray.push(XCoordinate);
-						yRoundingArray.push(YCoordinate);
-					}
-				} else if(deviceLayoutPacket.source === "2d") {
-					for(const coordinate in deviceLayoutPacket.coordinates) {
-						const XCoordinate = deviceLayoutPacket.coordinates[coordinate].x;
-						const YCoordinate = deviceLayoutPacket.coordinates[coordinate].z;
-						xRoundingArray.push(XCoordinate);
-						yRoundingArray.push(YCoordinate);
-					}
-				}
-
-				device.log(`X Max: ${Math.max(...xRoundingArray)}`);
-				device.log(`X Min: ${Math.min(...xRoundingArray)}`);
-				device.log(`Y Max: ${Math.max(...yRoundingArray)}`);
-				device.log(`Y Min: ${Math.min(...yRoundingArray)}`);
-
-				this.configureDeviceLayout(deviceLayoutPacket, Math.max(...xRoundingArray), Math.max(...yRoundingArray), Math.min(...xRoundingArray), Math.min(...yRoundingArray));
+			if(xhr.readyState !== 4 && xhr.status !== 200) {
+				return;
 			}
+
+			const deviceLayoutPacket = JSON.parse(xhr.response);
+			device.log(`Device Layout Packet Code: ${deviceLayoutPacket.code}`);
+
+			device.log(`Device Layout Source: ${deviceLayoutPacket.source}`);
+
+			this.findValuesToUse(deviceLayoutPacket);
 		});
 	}
 
-	configureDeviceLayout(deviceLayoutPacket, xMax, yMax, xMin, yMin) {
+	getArrayMinMax(array){
+		return {min: Math.min(...array), max: Math.max(...array)};
+	}
+
+	getDiffOfValues(values) {
+		return (values.max - values.min);
+	}
+
+	getAxesToUse(diffValues) {
+		const diffArray = [];
+
+		for (const axis in diffValues) {
+			diffArray.push([axis, diffValues[axis][0], diffValues[axis][1], diffValues[axis][2]]);
+		}
+
+		return diffArray.sort((a, b) => b[1] - a[1]).splice(0, 2);
+	}
+
+	findValuesToUse(deviceLayoutPacket) {
+		const xValues = this.getArrayMinMax(deviceLayoutPacket.coordinates.map(coordinate => coordinate.x));
+		const yValues = this.getArrayMinMax(deviceLayoutPacket.coordinates.map(coordinate => coordinate.y));
+		const zValues = this.getArrayMinMax(deviceLayoutPacket.coordinates.map(coordinate => coordinate.z));
+
+		device.log(`X Max: ${xValues.max}`);
+		device.log(`X Min: ${xValues.min}`);
+		device.log(`Y Max: ${yValues.max}`);
+		device.log(`Y Min: ${yValues.min}`);
+		device.log(`Z Max: ${zValues.max}`);
+		device.log(`Z Min: ${zValues.min}`);
+
+		const diffValues = {
+			x : [this.getDiffOfValues(xValues) ?? 0, xValues.min, xValues.max],
+			y : [this.getDiffOfValues(yValues) ?? 0, yValues.min, yValues.max],
+			z : [this.getDiffOfValues(zValues) ?? 0, zValues.min, zValues.max]
+		};
+
+		const largestAxes = this.getAxesToUse(diffValues);
+		device.log(largestAxes);
+
+		this.configureDeviceLayout(deviceLayoutPacket, largestAxes);
+	}
+
+	configureDeviceLayout(deviceLayoutPacket, largestAxes) {
 		const vLedNames = [];
 		const vLedPositions = [];
-		let xOffset = 0;
-		let yOffset = 0;
-		//let's try some math on this. minimum can be in the negatives or the positives. 
-		if(xMin < 0) {
-			xOffset = 0 - xMin;
-		}
 
-		if(yMin < 0) {
-			yOffset = 0 - yMin;
-		}
+		const xOffset = Math.abs(largestAxes[0][2]);
+		const yOffset = Math.abs(largestAxes[1][2]);
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
 
-		if(deviceLayoutPacket.source === "3d") {
-			for(let coordinate = 0; coordinate < Object.keys(deviceLayoutPacket.coordinates).length; coordinate++) {
-				const XCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].x + xOffset) / xMax * (5*xScale));
-				const YCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].z + yOffset) / yMax * (5*yScale));
-				vLedPositions.push([XCoordinate, YCoordinate]);
-				vLedNames.push(`LED ${coordinate+1}`);
-			}
-		} else if(deviceLayoutPacket.source === "2d") {
-			for(let coordinate = 0; coordinate < Object.keys(deviceLayoutPacket.coordinates).length; coordinate++) {
-				const XCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].x + xOffset) / xMax * (5*xScale));
-				const YCoordinate = Math.round((deviceLayoutPacket.coordinates[coordinate].y + yOffset) / yMax * (5*yScale));
-				vLedPositions.push([XCoordinate, YCoordinate]);
-				vLedNames.push(`LED ${coordinate+1}`);
-			}
+
+		for(const coordinate in deviceLayoutPacket.coordinates) {
+			vLedPositions.push([Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[0][0]] + xOffset) / (largestAxes[0][3] + xOffset) * (10*xScale)),
+				Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + xOffset) / (largestAxes[1][3] + yOffset) * (10*yScale))]);
+			 vLedNames.push(`LED ${coordinate}`);
 		}
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
-		device.setSize([10*xScale + Math.round(xOffset), 10*yScale + Math.round(yOffset)]);
+		device.setSize([10*xScale, 10*yScale]);
 		device.setControllableLeds(this.getvLedNames(), this.getvLedPositions());
 	}
 

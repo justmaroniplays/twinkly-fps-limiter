@@ -80,7 +80,7 @@ Item {
 			        	}
                         
                         onEditingFinished: {
-			    			discovery.checkCachedDevice(discoverIP.text);
+			    			discovery.forceDiscover(discoverIP.text);
 			    		}
 
                         background: Rectangle {
