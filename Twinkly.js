@@ -592,13 +592,13 @@ class TwinklyProtocol {
 
 			device.log(`Device Layout Source: ${deviceLayoutPacket.source}`);
 
-			if(deviceLayoutPacket.source !== "3d" || deviceLayoutPacket.source !== "2d") {
-				device.notify("Device Not Mapped In App!", "Please map this device with the Twinkly app!", 1);
+			if(deviceLayoutPacket.source === "3d" || deviceLayoutPacket.source === "2d") {
+				this.findValuesToUse(deviceLayoutPacket);
 
 				return;
 			}
 
-			this.findValuesToUse(deviceLayoutPacket);
+			device.notify("Device Not Mapped In App!", "Please map this device with the Twinkly app!", 1);
 		});
 	}
 
