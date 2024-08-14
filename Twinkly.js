@@ -146,7 +146,7 @@ function hexToRgb(hex) {
 // -------------------------------------------<( Discovery Service )>--------------------------------------------------
 
 export function DiscoveryService() {
-	this.IconUrl = "https://marketplace.signalrgb.com/brands/products/twinkly/icon@2x.png";
+	this.IconUrl = "https://assets.signalrgb.com/brands/twinkly/logo.jpg";
 
 	this.firstRun = true;
 
