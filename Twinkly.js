@@ -585,7 +585,7 @@ class TwinklyProtocol {
 				} else if(deviceLayoutPacket.source === "2d") {
 					for(const coordinate in deviceLayoutPacket.coordinates) {
 						const XCoordinate = deviceLayoutPacket.coordinates[coordinate].x;
-						const YCoordinate = deviceLayoutPacket.coordinates[coordinate].z;
+						const YCoordinate = deviceLayoutPacket.coordinates[coordinate].y;
 						xRoundingArray.push(XCoordinate);
 						yRoundingArray.push(YCoordinate);
 					}
