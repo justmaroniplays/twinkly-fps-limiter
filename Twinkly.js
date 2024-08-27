@@ -566,7 +566,7 @@ class TwinklyProtocol {
 	}
 
 	getDiffOfValues(values) {
-		return Math.abs(values.max - values.min);
+		return Math.round(Math.abs(values.max - values.min));
 	}
 
 	getAxesToUse(diffValues) {
@@ -628,9 +628,11 @@ class TwinklyProtocol {
 		const vLedPositions = [];
 		device.log(`Axis 1 is ${largestAxes[0][0]}`);
 		device.log(`Axis 2 is ${largestAxes[1][0]}`);
+		device.log(`Diff of Axis 1: ${largestAxes[0][1]}`);
+		device.log(`Diff of Axis 2: ${largestAxes[1][1]}`);
 
-		const xOffset = Math.abs(largestAxes[0][2]);
-		const yOffset = Math.abs(largestAxes[1][2]);
+		const xOffset = Math.round(Math.abs(largestAxes[0][2]));
+		const yOffset = Math.round(Math.abs(largestAxes[1][2]));
 
 		const xDiff = largestAxes[0][1];
 		const yDiff = largestAxes[1][1];
@@ -642,8 +644,8 @@ class TwinklyProtocol {
 		//Point was to normalize and use largest axis. Most of this probably isn't needed.
 
 		for(const coordinate in deviceLayoutPacket.coordinates) {
-			vLedPositions.push([Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[0][0]] + xOffset) / (largestAxes[0][3] + xOffset) * (10*xDiff)),
-				Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + xOffset) / (largestAxes[1][3] + yOffset) * (10*yDiff))]);
+			vLedPositions.push([Math.round(((deviceLayoutPacket.coordinates[coordinate][largestAxes[0][0]] + xOffset) / (largestAxes[0][3] + xOffset)) * (10*xDiff)),
+				Math.round(((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + xOffset) / (largestAxes[1][3] + yOffset)) * (10*yDiff))]);
 			 vLedNames.push(`LED ${coordinate}`);
 		}
 
