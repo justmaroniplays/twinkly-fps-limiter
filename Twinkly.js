@@ -23,8 +23,6 @@ export function ControllableParameters() {
 		{"property":"LightingMode", "group":"lighting", "label":"Lighting Mode", "type":"combobox", "values":["Canvas", "Forced"], "default":"Canvas"},
 		{"property":"forcedColor", "group":"lighting", "label":"Forced Color", "min":"0", "max":"360", "type":"color", "default":"#009bde"},
 		{"property":"autoReconnect", "group":"", "label":"Auto Reconnect to Devices When Lost", "type":"boolean", "default": "false"},
-		{"property": "xScale", "group": "", "label": "Width Scale", "step": "1", "type": "number", "min": "1", "max": "10", "default": "5"},
-		{"property": "yScale", "group": "", "label": "Height Scale", "step": "1", "type": "number", "min": "1", "max": "10", "default": "5"},
 	];
 }
 
@@ -568,7 +566,7 @@ class TwinklyProtocol {
 	}
 
 	getDiffOfValues(values) {
-		return (values.max - values.min);
+		return Math.abs(values.max - values.min);
 	}
 
 	getAxesToUse(diffValues) {
@@ -615,9 +613,9 @@ class TwinklyProtocol {
 		device.log(`Z Min: ${zValues.min}`);
 
 		const diffValues = {
-			x : [this.getDiffOfValues(xValues) ?? 0, xValues.min, xValues.max],
-			y : [this.getDiffOfValues(yValues) ?? 0, yValues.min, yValues.max],
-			z : [this.getDiffOfValues(zValues) ?? 0, zValues.min, zValues.max]
+			x : [this.getDiffOfValues(xValues), xValues.min, xValues.max],
+			y : [this.getDiffOfValues(yValues), yValues.min, yValues.max],
+			z : [this.getDiffOfValues(zValues), zValues.min, zValues.max]
 		};
 
 		const largestAxes = this.getAxesToUse(diffValues);
@@ -628,23 +626,30 @@ class TwinklyProtocol {
 	configureDeviceLayout(deviceLayoutPacket, largestAxes) {
 		const vLedNames = [];
 		const vLedPositions = [];
+		device.log(`Axis 1 is ${largestAxes[0][0]}`);
+		device.log(`Axis 2 is ${largestAxes[1][0]}`);
 
 		const xOffset = Math.abs(largestAxes[0][2]);
 		const yOffset = Math.abs(largestAxes[1][2]);
 
+		const xDiff = largestAxes[0][1];
+		const yDiff = largestAxes[1][1];
+
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
 
+		//This entire function is really overcomplicated.
+		//Point was to normalize and use largest axis. Most of this probably isn't needed.
 
 		for(const coordinate in deviceLayoutPacket.coordinates) {
-			vLedPositions.push([Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[0][0]] + xOffset) / (largestAxes[0][3] + xOffset) * (10*xScale)),
-				Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + xOffset) / (largestAxes[1][3] + yOffset) * (10*yScale))]);
+			vLedPositions.push([Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[0][0]] + xOffset) / (largestAxes[0][3] + xOffset) * (10*xDiff)),
+				Math.round((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + xOffset) / (largestAxes[1][3] + yOffset) * (10*yDiff))]);
 			 vLedNames.push(`LED ${coordinate}`);
 		}
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
-		device.setSize([10*xScale + 1, 10*yScale + 1]);
+		device.setSize([10*xDiff + 1, 10*yDiff + 1]);
 		device.setControllableLeds(this.getvLedNames(), this.getvLedPositions());
 	}
 
