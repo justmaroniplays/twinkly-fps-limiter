@@ -631,8 +631,8 @@ class TwinklyProtocol {
 		device.log(`Diff of Axis 1: ${largestAxes[0][1]}`);
 		device.log(`Diff of Axis 2: ${largestAxes[1][1]}`);
 
-		const xOffset = Math.round(Math.abs(largestAxes[0][2]));
-		const yOffset = Math.round(Math.abs(largestAxes[1][2]));
+		const xOffset = Math.abs(largestAxes[0][2]);
+		const yOffset = Math.abs(largestAxes[1][2]);
 
 		const xDiff = largestAxes[0][1];
 		const yDiff = largestAxes[1][1];
@@ -645,13 +645,14 @@ class TwinklyProtocol {
 
 		for(const coordinate in deviceLayoutPacket.coordinates) {
 			vLedPositions.push([Math.round(((deviceLayoutPacket.coordinates[coordinate][largestAxes[0][0]] + xOffset) / (largestAxes[0][3] + xOffset)) * (10*xDiff)),
-				Math.round(((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + xOffset) / (largestAxes[1][3] + yOffset)) * (10*yDiff))]);
+				Math.round(((deviceLayoutPacket.coordinates[coordinate][largestAxes[1][0]] + yOffset) / (largestAxes[1][3] + yOffset)) * (10*yDiff))]);
 			 vLedNames.push(`LED ${coordinate}`);
 		}
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
-		device.setSize([10*xDiff + 1, 10*yDiff + 1]);
+
+		device.setSize([10 * xDiff + 1, 10 * yDiff + 1]);
 		device.setControllableLeds(this.getvLedNames(), this.getvLedPositions());
 	}
 
