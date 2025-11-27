@@ -146,14 +146,12 @@ function hexToRgb(hex) {
 // -------------------------------------------<( Discovery Service )>--------------------------------------------------
 
 export function DiscoveryService() {
-	this.IconUrl = "https://marketplace.signalrgb.com/brands/products/twinkly/icon@2x.png";
-
+	this.IconUrl = "https://assets.signalrgb.com/brands/twinkly/logo.jpg";
 	this.firstRun = true;
 
 	this.Initialize = function(){
 		service.log("Initializing Plugin!");
 		service.log("Searching for network devices...");
-		this.LoadCachedDevices();
 	};
 
 	this.UdpBroadcastPort = 5555;
@@ -166,6 +164,21 @@ export function DiscoveryService() {
 
 	this.activeDevices = [];
 
+	this.LoadCachedDevices = function(){
+		service.log("Loading Cached Devices...");
+
+		for(const [key, value] of this.cache.Entries()){
+			service.log(`Found Cached Device: [${key}: ${JSON.stringify(value)}]`);
+			
+			this.CreateControllerDevice(value);
+
+			if(value.paired === true){ 
+				this.link(value)
+			}
+		}
+
+	};
+
 	this.CheckForDevices = function(){
 		if(Date.now() - discovery.lastPollTime < discovery.PollInterval){
 			return;
@@ -176,16 +189,28 @@ export function DiscoveryService() {
 		service.broadcast(`\x01discover`);
 	};
 
-	this.forceDiscover = function(ipaddress) {
-		if(!ipaddress) {
-			service.log(`Force Discovery IP Address is Undefined.`);
-		} else {
-			service.log("Forcing Discovery for Twinkly device at IP: " + ipaddress);
-			this.confirmTwinklyDevice({ip : ipaddress, id: "00:00:00:00:00:00", name: "New Twinkly Device", port: "5555"}); //$5 I am creating an impressive amount of unoptimized overhead with what I'm doing currently. Should probably fix that.
+	this.forceDiscovery = function(ipaddress) {
+		// I am creating an impressive amount of unoptimized overhead with what I'm doing currently.
+		// Should probably fix that.
+		// Check if the device is already in the cache before doing any work
+		if(!this.cache.Has(value.ip)) {
+			if(!this.activeDevices.includes(value.ip)) {
+				this.confirmTwinklyDevice({ip : ipaddress, id: "00:00:00:00:00:00", name: "New Twinkly Device", port: "5555"});
+			} else { 
+				service.log("Device already in the active device pool! Ignoring.");
+			}
+		}else{
+			service.log("Device already in the cache! Ignoring.");
 		}
 	};
 
 	this.Update = function(){
+		
+		if(this.firstRun){
+			this.LoadCachedDevices();
+			this.firstRun = false;
+		}
+
 		for(const cont of service.controllers){
 			cont.obj.update();
 		}
@@ -196,34 +221,36 @@ export function DiscoveryService() {
 	this.Discovered = function(value) {
 		service.log(`Response: ${value.response}`);
 
-		if(!this.activeDevices.includes(value.ip)) {
-			if(value.response.toString().includes("OKTwinkly") || value.response.toString().includes("WHEREAREYOU")) {
-				service.log("Possible Twinkly Lights Found!");
-				this.confirmTwinklyDevice(value);
-			} else {
-				service.log("Got bad response from device. Device most likely is not a set of Twinkly Lights");
+		// Check if the device is already in the cache before doing any work
+		if(!this.cache.Has(value.ip)) {
+			if(!this.activeDevices.includes(value.ip)) {
+				if(value.response.toString().includes("OKTwinkly") || value.response.toString().includes("WHEREAREYOU")) {
+					service.log("Possible Twinkly Lights Found!");
+					this.confirmTwinklyDevice(value);
+				} else {
+					service.log("Got bad response from device. Device most likely is not a set of Twinkly Lights");
+				}
+			} else { 
+				service.log("Device Already Active! Ignoring."); 
 			}
-		} else { service.log("Device Already Active! Ignoring."); }
-	};
-
-
-	this.LoadCachedDevices = function(){
-		service.log("Loading Cached Devices...");
-
-		for(const [key, value] of this.cache.Entries()){
-			service.log(`Found Cached Device: [${key}: ${JSON.stringify(value)}]`);
-			this.confirmTwinklyDevice(value);
 		}
-
 	};
 
 	this.CreateControllerDevice = function(value){
-		const controller = service.getController(value.id);
-
-		if (controller === undefined) {
-			service.addController(new TwinklyController(value));
+		if(this.cache.Has(value.ip)){
+			service.log("Device found in cache, updating controller!")
+			const cachedController = this.cache.Get(value.ip)
+			const controller = service.getController(cachedController.id);
+			
+			if(controller === undefined){
+				service.log("Device controller not found, creating controller!")
+				service.addController(new TwinklyController(value));
+			}else{
+				controller.updateWithValue(value);
+			}
 		} else {
-			controller.updateWithValue(value);
+			service.log("Device not found in cache, creating controller!")
+			service.addController(new TwinklyController(value));
 		}
 	};
 
@@ -250,8 +277,12 @@ export function DiscoveryService() {
 								bytesPerLED = deviceInformationPacket.bytes_per_led;
 								service.log(`Number of Bytes Per LED: ${bytesPerLED}`);
 
+								const deviceType = Twinkly.deviceSKULibrary[deviceInformationPacket.product_code];
+								value.deviceImage = Twinkly.deviceImageLibrary[deviceType];
+
 								value.id = deviceInformationPacket.mac;
 								value.name = deviceInformationPacket.device_name; //this is pretty slick. We grab the name in case a user decides that they want to change it, and if somehow two different ones flip ip's we're chilling.
+								value.model = deviceInformationPacket.product_code;
 							}
 						}
 					}, false);
@@ -261,11 +292,87 @@ export function DiscoveryService() {
 						this.activeDevices.push(value.ip);
 						this.CreateControllerDevice(value);
 					}
-
 				}
 			}
 		}, {"challenge" : challengeInput}, true);
 	};
+
+	this.remove = function(controllerObj = false){
+
+		if (controllerObj) {
+			service.log(`Stopping control for ${controllerObj.ip}`);
+			this.activeDevices = this.activeDevices.filter(ip => ip !== controllerObj.ip);
+
+			service.log(`Removing from cache: ${controllerObj.ip}`);
+			this.cache.Remove(controllerObj.ip)
+			
+			service.log(`Removing controller: ${controllerObj.ip}`);
+			service.removeController(controllerObj);
+
+			const cachedDevices = this.cache.Entries()
+			service.log(cachedDevices);
+		} else {
+			this.cache.PurgeCache();
+			const cachedDevices = this.cache.Entries()
+			service.log(cachedDevices);
+	
+			for(const [key, value] of cachedDevices){
+				service.log(`Removing Cached Device: [${key}: ${JSON.stringify(value)}]`);
+				service.removeController(value);
+			}
+
+			this.cache.DumpCache();
+		}
+
+	};
+
+	this.link = function(controllerObj){
+		service.log(`Linking controller: ${controllerObj.ip} - Paired: ${controllerObj.paired} `);
+
+		const cachedController = this.cache.Get(controllerObj.ip)
+		const controller = service.getController(cachedController.id);
+
+		controller.paired = true;
+
+		// Update controller
+		controller.updateWithValue(controller);
+		service.announceController(controller);
+
+		// Update cache
+		this.cacheControllerInfo(controller);
+
+		service.log(`Linked controller: ${controller.ip} - Paired: ${controller.paired} `);
+	}
+
+	this.unlink = function(controllerObj) {
+		service.log(`Unlinking controller: ${JSON.stringify(controllerObj)}`);
+
+		const cachedController = this.cache.Get(controllerObj.ip)
+		const controller = service.getController(cachedController.id);
+
+		controller.paired = false;
+
+		controller.updateWithValue(controller);
+		service.suppressController(controller);
+
+		// Update cache
+		this.cacheControllerInfo(controller);
+	}
+
+	this.cacheControllerInfo = function(value) {
+		discovery.cache.Add(
+			value.ip, {
+				name: value.name,
+				port: value.port,
+				ip: value.ip,
+				id: value.id,
+				deviceImage: value.deviceImage,
+				model: value.model,
+				paired: value.paired,
+				initialized: value.initialized
+			}
+		);
+	}
 
 	this.purgeIPCache = function() {
 		this.cache.PurgeCache();
@@ -373,6 +480,7 @@ class TwinklyProtocol {
 		this.deviceSKULibrary = {
 			"TWC400STP" : "Clusters",
 			"TWW210SPP" : "Curtain",
+			"TWD200STPS" : "Dots",
 			"TWD400STP" : "Dots",
 			"TWF020STP" : "Festoon",
 			"TWFL200STW" : "Flex",
@@ -394,20 +502,20 @@ class TwinklyProtocol {
 		};
 
 		this.deviceImageLibrary = {
-			"Clusters" : "https://marketplace.signalrgb.com/devices/brands/twinkly/cluster-multicolor-edition.png",
-			"Curtain" : "https://marketplace.signalrgb.com/devices/brands/twinkly/curtain-multicolor-white-edition.png",
-			"Dots" : "https://marketplace.signalrgb.com/devices/brands/twinkly/dots-multicolor-edition.png",
-			"Festoon" : "https://marketplace.signalrgb.com/devices/brands/twinkly/festoon-multicolor-edition.png",
-			"Flex" : "https://marketplace.signalrgb.com/devices/brands/twinkly/flex-multicolor-edition.png",
-			"Icicle" : "https://marketplace.signalrgb.com/devices/brands/twinkly/icicle-multicolor-edition.png",
-			"Light Tree" : "https://marketplace.signalrgb.com/devices/brands/twinkly/light-tree-3d-multicolor-edition.png",
-			"Line" : "https://marketplace.signalrgb.com/devices/brands/twinkly/line-multicolor-edition.png",
-			"Garland" : "https://marketplace.signalrgb.com/devices/brands/twinkly/prelit-garland-multicolor-edition.png",
-			"Prelit Tree" : "https://marketplace.signalrgb.com/devices/brands/twinkly/prelit-tree-multicolor-edition.png",
-			"Prelit Wreath" : "https://marketplace.signalrgb.com/devices/brands/twinkly/prelit-wreath-multicolor-edition.png",
-			"Spritzer" : "https://marketplace.signalrgb.com/devices/brands/twinkly/spritzer-multicolor-edition.png",
-			"Squares" : "https://marketplace.signalrgb.com/devices/brands/twinkly/squares-multicolor-edition.png",
-			"Strings" : "https://marketplace.signalrgb.com/devices/brands/twinkly/strings-multicolor-edition.png"
+			"Clusters" : "https://assets.signalrgb.com/devices/brands/twinkly/clusters.png",
+			"Curtain" : "https://assets.signalrgb.com/devices/brands/twinkly/curtain.png",
+			"Dots" : "https://assets.signalrgb.com/devices/brands/twinkly/dots.png",
+			"Festoon" : "https://assets.signalrgb.com/devices/brands/twinkly/festoon.png",
+			"Flex" : "https://assets.signalrgb.com/devices/brands/twinkly/flex.png",
+			"Icicle" : "https://assets.signalrgb.com/devices/brands/twinkly/icicle.png",
+			"Light Tree" : "https://assets.signalrgb.com/devices/brands/twinkly/light-tree.png",
+			"Line" : "https://assets.signalrgb.com/devices/brands/twinkly/lines.png",
+			"Garland" : "https://assets.signalrgb.com/devices/brands/twinkly/garland.png",
+			"Prelit Tree" : "https://assets.signalrgb.com/devices/brands/twinkly/prelit-tree.png",
+			"Prelit Wreath" : "https://assets.signalrgb.com/devices/brands/twinkly/wreath.png",
+			"Spritzer" : "https://assets.signalrgb.com/devices/brands/twinkly/spritzer.png",
+			"Squares" : "https://assets.signalrgb.com/devices/brands/twinkly/squares.png",
+			"Strings" : "https://assets.signalrgb.com/devices/brands/twinkly/strings.png"
 		};
 	}
 
@@ -666,10 +774,7 @@ const Twinkly = new TwinklyProtocol();
 
 class TwinklyController{
 	constructor(value){
-		this.id = value.id;
-		this.port = value.port;
-		this.ip = value.ip;
-		this.name = value.name;
+		this.updateWithValue(value);
 		this.authToken = "";
 
 		this.initialized = false;
@@ -680,9 +785,11 @@ class TwinklyController{
 		this.port = value.port;
 		this.ip = value.ip;
 		this.name = value.name;
+		this.paired = value.paired;
+		this.deviceImage = value.deviceImage;
+		this.model = value.model;
 
-
-		this.cacheControllerInfo();
+		this.cacheControllerInfo(value);
 
 		service.updateController(this);
 	}
@@ -690,11 +797,7 @@ class TwinklyController{
 	update(){
 		if(!this.initialized){
 			this.initialized = true;
-
-			this.cacheControllerInfo();
-
 			service.updateController(this);
-			service.announceController(this);
 		}
 	}
 
@@ -723,13 +826,19 @@ class TwinklyController{
 		}, {"challenge-response" : challengeResponse}, authToken);
 	}
 
-	cacheControllerInfo(){
-		discovery.cache.Add(this.id, {
-			name: this.name,
-			port: this.port,
-			ip: this.ip,
-			id: this.id
-		});
+	cacheControllerInfo(value){
+		discovery.cache.Add(
+			value.ip, {
+				name: value.name,
+				port: value.port,
+				ip: value.ip,
+				id: value.id,
+				deviceImage: value.deviceImage,
+				model: value.model,
+				paired: value.paired,
+				initialized: value.initialized
+			}
+		);
 	}
 }
 
@@ -742,7 +851,7 @@ class IPCache{
 		this.PopulateCacheFromStorage();
 	}
 	Add(key, value){
-		service.log(`Adding ${key} to IP Cache...`);
+		service.log(`Adding ${key} to Cache...`);
 
 		this.cacheMap.set(key, value);
 		this.Persist();
@@ -764,16 +873,16 @@ class IPCache{
 
 	PurgeCache() {
 		service.removeSetting(this.persistanceId, this.persistanceKey);
-		service.log("Purging IP Cache from storage!");
+		service.log("Purging cache from storage!");
 	}
 
 	PopulateCacheFromStorage(){
-		service.log("Populating IP Cache from storage...");
+		service.log("Populating cache from storage...");
 
 		const storage = service.getSetting(this.persistanceId, this.persistanceKey);
 
 		if(storage === undefined){
-			service.log(`IP Cache is empty...`);
+			service.log(`Cache is empty...`);
 
 			return;
 		}
@@ -793,14 +902,14 @@ class IPCache{
 		}
 
 		if(mapValues.length === 0){
-			service.log(`IP Cache is empty...`);
+			service.log(`Cache is empty...`);
 		}
 
 		this.cacheMap = new Map(mapValues);
 	}
 
 	Persist(){
-		service.log("Saving IP Cache...");
+		service.log("Saving cache...");
 		service.saveSetting(this.persistanceId, this.persistanceKey, JSON.stringify(Array.from(this.cacheMap.entries())));
 	}
 
