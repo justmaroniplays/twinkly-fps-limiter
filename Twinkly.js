@@ -19,12 +19,12 @@ yScale:readonly
 */
 export function ControllableParameters() {
 	return [
-		{"property":"shutdownColor", "group":"lighting", "label":"Shutdown Color", "min":"0", "max":"360", "type":"color", "default":"#009bde"},
-		{"property":"LightingMode", "group":"lighting", "label":"Lighting Mode", "type":"combobox", "values":["Canvas", "Forced"], "default":"Canvas"},
-		{"property":"forcedColor", "group":"lighting", "label":"Forced Color", "min":"0", "max":"360", "type":"color", "default":"#009bde"},
-		{"property":"autoReconnect", "group":"", "label":"Auto Reconnect to Devices When Lost", "type":"boolean", "default": "false"},
-		{"property": "xScale", "group": "", "label": "Width Scale", "step": "1", "type": "number", "min": "1", "max": "10", "default": "5"},
-		{"property": "yScale", "group": "", "label": "Height Scale", "step": "1", "type": "number", "min": "1", "max": "10", "default": "5"},
+		{property:"shutdownColor", group:"lighting", label:"Shutdown Color", description: "This color is applied to the device when the System, or SignalRGB is shutting down", min:"0", max:"360", type:"color", default:"#000000"},
+		{property:"LightingMode", group:"lighting", label:"Lighting Mode", description: "Determines where the device's RGB comes from. Canvas will pull from the active Effect, while Forced will override it to a specific color", type:"combobox", values:["Canvas", "Forced"], default:"Canvas"},
+		{property:"forcedColor", group:"lighting", label:"Forced Color", description: "The color used when 'Forced' Lighting Mode is enabled", min:"0", max:"360", type:"color", default:"#009bde"},
+		{property:"autoReconnect", group:"", label:"Auto Reconnect to Devices When Lost", type:"boolean", default: false},
+		{property:"xScale", group: "", label: "Width Scale", step: "1", type: "number", min: "1", max: "10", default: "5"},
+		{property:"yScale", group: "", label: "Height Scale", step: "1", type: "number", min: "1", max: "10", default: "5"},
 	];
 }
 
@@ -735,7 +735,14 @@ class TwinklyProtocol {
 
 		this.setvLedNames(vLedNames);
 		this.setvLedPositions(vLedPositions);
-		device.setSize([10*xScale + 1, 10*yScale + 1]);
+
+		// Find the highest X and Y
+		const maxX = Math.max(...vLedPositions.map(pos => pos[0])) + 1;
+  		const maxY = Math.max(...vLedPositions.map(pos => pos[1])) + 1;
+
+		console.log(`X: ${maxX} / Y: ${maxY}`)
+
+		device.setSize([maxX, maxY]);
 		device.setControllableLeds(this.getvLedNames(), this.getvLedPositions());
 	}
 
