@@ -1,5 +1,4 @@
 import {encode, decode} from "@SignalRGB/base64";
-
 export function Name() { return "Twinkly"; }
 export function Version() { return "1.0.0"; }
 export function Type() { return "network"; }
@@ -48,7 +47,9 @@ export function Render() {
 	sendColors();
 }
 
-export function Shutdown(suspend) {
+export function Shutdown(SystemSuspending) {
+	const color = SystemSuspending ? "#000000" : shutdownColor;
+	sendColors(color);
 }
 
 export function onxScaleChanged() {
@@ -84,8 +85,8 @@ function checkConnectionStatus() {
 	savedConnectionCheckTimer = Date.now();
 }
 
-function sendColors(shutdown = false) {
-	const RGBData = grabColors(shutdown);
+function sendColors(overrideColor) {
+	const RGBData = grabColors(overrideColor);
 
 	let packetIDX = 0;
 
@@ -97,7 +98,7 @@ function sendColors(shutdown = false) {
 	Twinkly.sendGen3RTFrame(packetIDX, RGBData);
 }
 
-function grabColors(shutdown) {
+function grabColors(overrideColor) {
 	const RGBData = [];
 	const vLedPositions = Twinkly.getvLedPositions();
 	const bytesPerLED = Twinkly.getNumberOfBytesPerLED();
@@ -107,8 +108,8 @@ function grabColors(shutdown) {
 		const iPxX = vLedPositions[iIdx][0];
 		const iPxY = vLedPositions[iIdx][1];
 
-		if(shutdown) {
-			col = hexToRgb(shutdownColor);
+		if(overrideColor) {
+			col = hexToRgb(overrideColor);
 		} else if (LightingMode === "Forced") {
 			col = hexToRgb(forcedColor);
 		} else {
