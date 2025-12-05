@@ -1,11 +1,10 @@
 import {encode, decode} from "@SignalRGB/base64";
+
 export function Name() { return "Twinkly"; }
 export function Version() { return "1.0.0"; }
 export function Type() { return "network"; }
 export function Publisher() { return "WhirlwindFX"; }
-export function Size() { return [48, 48]; }
-export function DefaultPosition() {return [75, 70]; }
-export function DefaultScale(){return 1.0;}
+export function Size() { return [1, 1]; }
 /* global
 discovery:readonly
 controller:readonly
@@ -13,6 +12,7 @@ shutdownColor:readonly
 LightingMode:readonly
 forcedColor:readonly
 autoReconnect:readonly
+manualLEDMode:readonly
 xScale:readonly
 yScale:readonly
 */
@@ -21,9 +21,8 @@ export function ControllableParameters() {
 		{property:"shutdownColor", group:"lighting", label:"Shutdown Color", description: "This color is applied to the device when the System, or SignalRGB is shutting down", min:"0", max:"360", type:"color", default:"#000000"},
 		{property:"LightingMode", group:"lighting", label:"Lighting Mode", description: "Determines where the device's RGB comes from. Canvas will pull from the active Effect, while Forced will override it to a specific color", type:"combobox", values:["Canvas", "Forced"], default:"Canvas"},
 		{property:"forcedColor", group:"lighting", label:"Forced Color", description: "The color used when 'Forced' Lighting Mode is enabled", min:"0", max:"360", type:"color", default:"#009bde"},
-		{property:"autoReconnect", group:"", label:"Auto Reconnect to Devices When Lost", type:"boolean", default: false},
-		{property:"xScale", group: "", label: "Width Scale", step: "1", type: "number", min: "1", max: "10", default: "5"},
-		{property:"yScale", group: "", label: "Height Scale", step: "1", type: "number", min: "1", max: "10", default: "5"},
+		{property:"autoReconnect", group:"", label:"Auto Reconnect", description: "Auto Reconnect when connection is lost", type:"boolean", default: false},
+		{property:"manualLEDMode", group:"", label:"Manual LED Mode", description: "Enables manual LED mode, when disabled, LEDs are fetched from the device", type:"boolean", default: false},
 	];
 }
 
@@ -50,6 +49,10 @@ export function Render() {
 export function Shutdown(SystemSuspending) {
 	const color = SystemSuspending ? "#000000" : shutdownColor;
 	sendColors(color);
+}
+
+export function onmanualLEDModeChanged() {
+	Twinkly.fetchDeviceLayoutType();
 }
 
 export function onxScaleChanged() {
@@ -99,10 +102,47 @@ function sendColors(overrideColor) {
 }
 
 function grabColors(overrideColor) {
-	const RGBData = [];
+	let RGBData = [];
 	const vLedPositions = Twinkly.getvLedPositions();
 	const bytesPerLED = Twinkly.getNumberOfBytesPerLED();
 
+	// Handles Manual LED Mode
+	if(manualLEDMode){
+		const ChannelLedCount = device.channel(`Channel 1`).LedCount();
+		const componentChannel = device.channel(`Channel 1`);
+
+		let channelData = [];
+		if(overrideColor) {
+			channelData = device.createColorArray(overrideColor, ChannelLedCount, "Inline");
+		}else if(LightingMode === "Forced"){
+			channelData = device.createColorArray(forcedColor, ChannelLedCount, "Inline");
+		}else if(componentChannel.shouldPulseColors()){
+			const pulseColor = device.getChannelPulseColor(`Channel 1`);
+			const pulseCount = device.channel(`Channel 1`).LedLimit();
+			channelData = device.createColorArray(pulseColor, pulseCount, "Inline");
+		}else{
+			channelData = device.channel(`Channel 1`).getColors("Inline");
+		}
+
+		// Handle different bytes per LED
+		if(bytesPerLED === 4) {
+			// Convert 3-byte RGB to 4-byte format with padding
+			for(let i = 0; i < ChannelLedCount; i++) {
+				const rgbIdx = i * 3;
+				RGBData.push(0x00);
+				RGBData.push(channelData[rgbIdx]);
+				RGBData.push(channelData[rgbIdx + 1]);
+				RGBData.push(channelData[rgbIdx + 2]);
+			}
+		} else {
+			// Standard 3-byte RGB
+			RGBData = channelData;
+		}
+
+		return RGBData;
+	}
+
+	// Handles Auto LED mode
 	for(let iIdx = 0; iIdx < vLedPositions.length; iIdx++) {
 		let col;
 		const iPxX = vLedPositions[iIdx][0];
@@ -681,9 +721,28 @@ class TwinklyProtocol {
 
 				device.log(`Device Layout Source: ${deviceLayoutPacket.source}`);
 
-
 				const xRoundingArray = [];
 				const yRoundingArray = [];
+
+				const channelsToRemove = device.getChannelNames();
+
+				for (let i = 0; i < channelsToRemove.length; i++) {
+					device.removeChannel(channelsToRemove[i]);
+				}
+
+				device.removeProperty("xScale")
+				device.removeProperty("yScale")
+
+				if(manualLEDMode){
+					device.log("Manual LED Mode enabled, creating channel...")
+					device.addChannel(`Channel 1`, deviceLayoutPacket.coordinates.length);
+					device.channel(`Channel 1`).SetLedLimit(deviceLayoutPacket.coordinates.length);
+					device.SetLedLimit(deviceLayoutPacket.coordinates.length);
+					return;
+				}
+
+				device.addProperty({property:"xScale", group: "", label: "Width Scale", step: "1", type: "number", min: "1", max: "10", default: "5"});
+				device.addProperty({property:"yScale", group: "", label: "Height Scale", step: "1", type: "number", min: "1", max: "10", default: "5"});
 
 				if(deviceLayoutPacket.source === "3d") {
 					for(const coordinate in deviceLayoutPacket.coordinates) {
