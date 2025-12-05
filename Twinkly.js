@@ -724,6 +724,7 @@ class TwinklyProtocol {
 				const xRoundingArray = [];
 				const yRoundingArray = [];
 
+				// Clean the device
 				const channelsToRemove = device.getChannelNames();
 
 				for (let i = 0; i < channelsToRemove.length; i++) {
@@ -734,6 +735,8 @@ class TwinklyProtocol {
 				device.removeProperty("yScale")
 
 				if(manualLEDMode){
+					device.setSize([1,1])
+					device.setControllableLeds([], []);
 					device.log("Manual LED Mode enabled, creating channel...")
 					device.addChannel(`Channel 1`, deviceLayoutPacket.coordinates.length);
 					device.channel(`Channel 1`).SetLedLimit(deviceLayoutPacket.coordinates.length);
