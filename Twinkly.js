@@ -349,10 +349,8 @@ export function DiscoveryService() {
 			this.cache.Remove(controllerObj.ip)
 			
 			service.log(`Removing controller: ${controllerObj.ip}`);
+			service.suppressController(controllerObj);
 			service.removeController(controllerObj);
-
-			const cachedDevices = this.cache.Entries()
-			service.log(cachedDevices);
 		} else {
 			this.cache.PurgeCache();
 			const cachedDevices = this.cache.Entries()
@@ -360,6 +358,7 @@ export function DiscoveryService() {
 	
 			for(const [key, value] of cachedDevices){
 				service.log(`Removing Cached Device: [${key}: ${JSON.stringify(value)}]`);
+				service.suppressController(value);
 				service.removeController(value);
 			}
 
