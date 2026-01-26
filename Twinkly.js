@@ -5,6 +5,7 @@ export function Version() { return "1.0.0"; }
 export function Type() { return "network"; }
 export function Publisher() { return "WhirlwindFX"; }
 export function Size() { return [1, 1]; }
+export function DefaultComponentBrand() { return "Twinkly";}
 /* global
 discovery:readonly
 controller:readonly
