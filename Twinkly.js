@@ -231,18 +231,28 @@ export function DiscoveryService() {
 		service.broadcast(`\x01discover`);
 	};
 
-	this.forceDiscovery = function(ipaddress) {
-		// I am creating an impressive amount of unoptimized overhead with what I'm doing currently.
-		// Should probably fix that.
+	this.forceDiscovery = function(value) {
+		service.log(`Response: ${value.response}`);
+
 		// Check if the device is already in the cache before doing any work
 		if(!this.cache.Has(value.ip)) {
 			if(!this.activeDevices.includes(value.ip)) {
-				this.confirmTwinklyDevice({ip : ipaddress, id: "00:00:00:00:00:00", name: "New Twinkly Device", port: "5555"});
-			} else { 
-				service.log("Device already in the active device pool! Ignoring.");
+				if(value.response.toString().includes("OKTwinkly") || value.response.toString().includes("WHEREAREYOU")) {
+					service.log("Possible Twinkly Lights Found!");
+					this.confirmTwinklyDevice(value);
+				} else {
+					service.log("Got bad response from device. Device most likely is not a set of Twinkly Lights");
+				}
+			} else {
+				service.log("Device Already Active! Ignoring.");
 			}
-		}else{
-			service.log("Device already in the cache! Ignoring.");
+		} else if (this.cache.Has(value.ip) && value.ip !== this.cache.Get(value.ip).ip) {
+			service.log(`Updating Twinkly device found at ${value.ip}`);
+			const cachedController = this.cache.Get(value.ip);
+			const controller = service.getController(cachedController.id);
+			if(controller) {
+				controller.updateWithValue(value);
+			}
 		}
 	};
 
@@ -261,7 +271,7 @@ export function DiscoveryService() {
 	};
 
 	this.Discovered = function(value) {
-		service.log(`Response: ${value.response}`);
+		//service.log(`Response: ${value.response}`);
 
 		// Check if the device is already in the cache before doing any work
 		if(!this.cache.Has(value.ip)) {
@@ -272,8 +282,15 @@ export function DiscoveryService() {
 				} else {
 					service.log("Got bad response from device. Device most likely is not a set of Twinkly Lights");
 				}
-			} else { 
-				service.log("Device Already Active! Ignoring."); 
+			} else {
+				service.log("Device Already Active! Ignoring.");
+			}
+		} else if (this.cache.Has(value.ip) && value.ip !== this.cache.Get(value.ip).ip) {
+			service.log(`Updating Twinkly device found at ${value.ip}`);
+			const cachedController = this.cache.Get(value.ip);
+			const controller = service.getController(cachedController.id);
+			if(controller) {
+				controller.updateWithValue(value);
 			}
 		}
 	};
