@@ -12,6 +12,7 @@ controller:readonly
 shutdownColor:readonly
 LightingMode:readonly
 forcedColor:readonly
+turnOffOnShutdown:readonly
 autoReconnect:readonly
 manualLEDMode:readonly
 xScale:readonly
@@ -22,7 +23,7 @@ export function ControllableParameters() {
 		{property:"shutdownColor", group:"lighting", label:"Shutdown Color", description: "This color is applied to the device when the System, or SignalRGB is shutting down", min:"0", max:"360", type:"color", default:"#000000"},
 		{property:"LightingMode", group:"lighting", label:"Lighting Mode", description: "Determines where the device's RGB comes from. Canvas will pull from the active Effect, while Forced will override it to a specific color", type:"combobox", values:["Canvas", "Forced"], default:"Canvas"},
 		{property:"forcedColor", group:"lighting", label:"Forced Color", description: "The color used when 'Forced' Lighting Mode is enabled", min:"0", max:"360", type:"color", default:"#009bde"},
-		{property:"TurnOffOnShutdown", group:"settings", label:"Turn off on unlink process", description: "This turns off the device during the unlink/disabling of the device process or shutdown of the app", type:"boolean", default:"false"},
+		{property:"turnOffOnShutdown", group:"settings", label:"Turn off on unlink process", description: "This turns off the device during the unlink/disabling of the device process or shutdown of the app", type:"boolean", default:"false"},
 		{property:"autoReconnect", group:"", label:"Auto Reconnect", description: "Auto Reconnect when connection is lost", type:"boolean", default: false},
 		{property:"manualLEDMode", group:"", label:"Manual LED Mode", description: "Enables manual LED mode, when disabled, LEDs are fetched from the device", type:"boolean", default: false},
 	];
