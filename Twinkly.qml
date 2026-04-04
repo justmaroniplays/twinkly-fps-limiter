@@ -103,7 +103,7 @@ Item {
                         label.text: "Check IP"
 
                         onClicked : {
-                            discovery.checkCachedDevice(discoverIP.text);
+                            discovery.forceDiscovery(discoverIP.text);
                         }
                     }
                 }
