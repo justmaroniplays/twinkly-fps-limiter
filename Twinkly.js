@@ -239,28 +239,13 @@ export function DiscoveryService() {
 	};
 
 	this.forceDiscovery = function(value) {
-		service.log(`Response: ${value.response}`);
 
-		// Check if the device is already in the cache before doing any work
-		if(!this.cache.Has(value.ip)) {
-			if(!this.activeDevices.includes(value.ip)) {
-				if(value.response.toString().includes("OKTwinkly") || value.response.toString().includes("WHEREAREYOU")) {
-					service.log("Possible Twinkly Lights Found!");
-					this.confirmTwinklyDevice(value);
-				} else {
-					service.log("Got bad response from device. Device most likely is not a set of Twinkly Lights");
-				}
-			} else {
-				service.log("Device Already Active! Ignoring.");
-			}
-		} else if (this.cache.Has(value.ip) && value.ip !== this.cache.Get(value.ip).ip) {
-			service.log(`Updating Twinkly device found at ${value.ip}`);
-			const cachedController = this.cache.Get(value.ip);
-			const controller = service.getController(cachedController.id);
-			if(controller) {
-				controller.updateWithValue(value);
-			}
-		}
+		let value_obj = {
+			ip: value
+		};
+
+		console.log(`Testing manual discovery for ${value_obj.ip}...`)
+		this.confirmTwinklyDevice(value_obj);
 	};
 
 	this.Update = function(){
@@ -278,34 +263,26 @@ export function DiscoveryService() {
 	};
 
 	this.Discovered = function(value) {
-		//service.log(`Response: ${value.response}`);
+		// Debug
+		//service.log(`Response: ` + JSON.stringify(value));
 
-		// Check if the device is already in the cache before doing any work
-		if(!this.cache.Has(value.ip)) {
-			if(!this.activeDevices.includes(value.ip)) {
-				if(value.response.toString().includes("OKTwinkly") || value.response.toString().includes("WHEREAREYOU")) {
-					service.log("Possible Twinkly Lights Found!");
-					this.confirmTwinklyDevice(value);
-				} else {
-					service.log("Got bad response from device. Device most likely is not a set of Twinkly Lights");
-				}
+		// NOTE: The MAC in the UDP response (value.id) differs from the MAC returned by the HTTP gestalt API
+		// (last octet is off by 1), so we cannot use value.id to check the cache here. Check by IP instead.
+		const alreadyCached = [...this.cache.Entries()].some(([, cached]) => cached.ip === value.ip);
+		if (!alreadyCached) {
+			if(value.response.toString().includes("OKTwinkly") || value.response.toString().includes("WHEREAREYOU")) {
+				service.log(`Possible Twinkly Lights found at ${value.ip}!`);
+				this.confirmTwinklyDevice(value);
 			} else {
-				service.log("Device Already Active! Ignoring.");
-			}
-		} else if (this.cache.Has(value.ip) && value.ip !== this.cache.Get(value.ip).ip) {
-			service.log(`Updating Twinkly device found at ${value.ip}`);
-			const cachedController = this.cache.Get(value.ip);
-			const controller = service.getController(cachedController.id);
-			if(controller) {
-				controller.updateWithValue(value);
+				service.log(`Got bad response from ${value.ip}. Device most likely is not a set of Twinkly Lights`);
 			}
 		}
 	};
 
 	this.CreateControllerDevice = function(value){
-		if(this.cache.Has(value.ip)){
+		if(this.cache.Has(value.id)){
 			service.log("Device found in cache, updating controller!")
-			const cachedController = this.cache.Get(value.ip)
+			const cachedController = this.cache.Get(value.id)
 			const controller = service.getController(cachedController.id);
 			
 			if(controller === undefined){
@@ -354,9 +331,26 @@ export function DiscoveryService() {
 					}, false);
 
 					if(bytesPerLED > 2) {
-						service.log("Device has 3 or more Bytes Per LED. Adding Controller.");
-						this.activeDevices.push(value.ip);
-						this.CreateControllerDevice(value);
+						service.log("Device has 3 or more Bytes Per LED. Checking Controller.");
+
+						// Check if the device is already in the cache before doing any work
+						if(!this.cache.Has(value.id)) {
+							if(!this.activeDevices.includes(value.id)) {
+								this.activeDevices.push(value.id);
+								this.CreateControllerDevice(value);
+							} else {
+								service.log("Device Already Active! Ignoring.");
+							}
+						} else {
+							service.log(`Device Already in cache! Updating Twinkly device found at ${value.ip}.`);
+
+							const cachedController = this.cache.Get(value.id);
+							const controller = service.getController(cachedController.id);
+							if(controller) {
+								controller.updateWithValue(value);
+							}
+
+						}
 					}
 				}
 			}
@@ -366,13 +360,13 @@ export function DiscoveryService() {
 	this.remove = function(controllerObj = false){
 
 		if (controllerObj) {
-			service.log(`Stopping control for ${controllerObj.ip}`);
-			this.activeDevices = this.activeDevices.filter(ip => ip !== controllerObj.ip);
+			service.log(`Stopping control for ${controllerObj.ip}/${controllerObj.id}`);
+			this.activeDevices = this.activeDevices.filter(id => id !== controllerObj.id);
 
-			service.log(`Removing from cache: ${controllerObj.ip}`);
-			this.cache.Remove(controllerObj.ip)
+			service.log(`Removing from cache: ${controllerObj.ip}/${controllerObj.id}`);
+			this.cache.Remove(controllerObj.id)
 			
-			service.log(`Removing controller: ${controllerObj.ip}`);
+			service.log(`Removing controller: ${controllerObj.ip}/${controllerObj.id}`);
 			service.suppressController(controllerObj);
 			service.removeController(controllerObj);
 		} else {
@@ -392,9 +386,9 @@ export function DiscoveryService() {
 	};
 
 	this.link = function(controllerObj){
-		service.log(`Linking controller: ${controllerObj.ip} - Paired: ${controllerObj.paired} `);
+		service.log(`Linking controller: ${controllerObj.ip}/${controllerObj.id} - Paired: ${controllerObj.paired ?? "false"} `);
 
-		const cachedController = this.cache.Get(controllerObj.ip)
+		const cachedController = this.cache.Get(controllerObj.id)
 		const controller = service.getController(cachedController.id);
 
 		controller.paired = true;
@@ -406,13 +400,13 @@ export function DiscoveryService() {
 		// Update cache
 		this.cacheControllerInfo(controller);
 
-		service.log(`Linked controller: ${controller.ip} - Paired: ${controller.paired} `);
+		service.log(`Linked controller: ${controllerObj.ip}/${controllerObj.id} - Paired: ${controller.paired} `);
 	}
 
 	this.unlink = function(controllerObj) {
 		service.log(`Unlinking controller: ${JSON.stringify(controllerObj)}`);
 
-		const cachedController = this.cache.Get(controllerObj.ip)
+		const cachedController = this.cache.Get(controllerObj.id)
 		const controller = service.getController(cachedController.id);
 
 		controller.paired = false;
@@ -426,7 +420,7 @@ export function DiscoveryService() {
 
 	this.cacheControllerInfo = function(value) {
 		discovery.cache.Add(
-			value.ip, {
+			value.id, {
 				name: value.name,
 				port: value.port,
 				ip: value.ip,
@@ -922,7 +916,7 @@ class TwinklyController{
 
 	cacheControllerInfo(value){
 		discovery.cache.Add(
-			value.ip, {
+			value.id, {
 				name: value.name,
 				port: value.port,
 				ip: value.ip,
