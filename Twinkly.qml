@@ -289,9 +289,9 @@ Item {
 
                                     onClicked: {
                                         if(root.device.paired === true){
-                                            discovery.unlink(root.device);
+                                            discovery.unlink(root.device.id);
                                         }else {
-                                            discovery.link(root.device);
+                                            discovery.link(root.device.id);
                                         }
                                     }
                                 }
