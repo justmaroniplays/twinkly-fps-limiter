@@ -386,6 +386,13 @@ export function DiscoveryService() {
 	};
 
 	this.link = function(controllerObj){
+		// Pass a primitive ID across the QML/service bridge; retain internal object calls.
+		if(typeof controllerObj === "string") {
+			controllerObj = this.cache.Get(controllerObj);
+		}
+		if(!controllerObj) {
+			return;
+		}
 		service.log(`Linking controller: ${controllerObj.ip}/${controllerObj.id} - Paired: ${controllerObj.paired ?? "false"} `);
 
 		const cachedController = this.cache.Get(controllerObj.id)
@@ -404,6 +411,13 @@ export function DiscoveryService() {
 	}
 
 	this.unlink = function(controllerObj) {
+		// Pass a primitive ID across the QML/service bridge; retain internal object calls.
+		if(typeof controllerObj === "string") {
+			controllerObj = this.cache.Get(controllerObj);
+		}
+		if(!controllerObj) {
+			return;
+		}
 		service.log(`Unlinking controller: ${JSON.stringify(controllerObj)}`);
 
 		const cachedController = this.cache.Get(controllerObj.id)
