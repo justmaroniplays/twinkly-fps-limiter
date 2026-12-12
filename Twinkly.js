@@ -1,7 +1,7 @@
 import {encode, decode} from "@SignalRGB/base64";
 
 export function Name() { return "Twinkly"; }
-export function Version() { return "1.0.0"; }
+export function Version() { return "1.0.1"; }
 export function Type() { return "network"; }
 export function Publisher() { return "WhirlwindFX"; }
 export function Size() { return [1, 1]; }
@@ -17,6 +17,8 @@ autoReconnect:readonly
 manualLEDMode:readonly
 xScale:readonly
 yScale:readonly
+maxNetworkFPS:readonly
+skipDuplicateFrames:readonly
 */
 export function ControllableParameters() {
 	return [
@@ -25,11 +27,14 @@ export function ControllableParameters() {
 		{property:"forcedColor", group:"lighting", label:"Forced Color", description: "The color used when 'Forced' Lighting Mode is enabled", min:"0", max:"360", type:"color", default:"#009bde"},
 		{property:"turnOffOnShutdown", group:"settings", label:"Turn off on unlink process", description: "This turns off the device during the unlink/disabling of the device process or shutdown of the app", type:"boolean", default:"false"},
 		{property:"autoReconnect", group:"", label:"Auto Reconnect", description: "Auto Reconnect when connection is lost", type:"boolean", default: false},
+		{property:"maxNetworkFPS", group:"settings", label:"Max Network FPS", description:"Maximum complete color frames sent per second", step:"1", type:"number", min:"1", max:"60", default:"15"},
+		{property:"skipDuplicateFrames", group:"settings", label:"Skip Duplicate Frames", description:"Skip unchanged color frames; resend a complete frame every second to maintain realtime mode", type:"boolean", default:true},
 		{property:"manualLEDMode", group:"", label:"Manual LED Mode", description: "Enables manual LED mode, when disabled, LEDs are fetched from the device", type:"boolean", default: false},
 	];
 }
 
 export function Initialize() {
+	resetNetworkFrameState();
 	device.addFeature("udp");
 	device.addFeature("base64");
 	Twinkly.fetchFirmwareVersionFromDevice();
@@ -44,8 +49,38 @@ export function Initialize() {
 	device.log("Device Initialized.");
 }
 
+// Per-device frame limiter. Keep HTTP connection checks independent of frame timing.
+let lastFrameSampleAt = null;
+let lastSentFrame = null;
+let lastSentFrameAt = null;
+const NETWORK_REFRESH_MS = 1000;
+
+function resetNetworkFrameState() {
+	lastFrameSampleAt = null;
+	lastSentFrame = null;
+	lastSentFrameAt = null;
+}
+
+function framesEqual(a, b) {
+	if(a === null || a.length !== b.length) return false;
+	for(let i = 0; i < b.length; i++) {
+		if(a[i] !== b[i]) return false;
+	}
+	return true;
+}
+
 export function Render() {
 	checkConnectionStatus();
+
+	const now = Date.now();
+	const requestedFPS = typeof maxNetworkFPS === "undefined" ? 15 : Number(maxNetworkFPS);
+	const fps = Number.isFinite(requestedFPS) ? Math.max(1, Math.min(60, requestedFPS)) : 15;
+
+	if(lastFrameSampleAt !== null && now >= lastFrameSampleAt &&
+		now - lastFrameSampleAt < 1000 / fps) {
+		return;
+	}
+	lastFrameSampleAt = now;
 	sendColors();
 }
 
@@ -59,14 +94,17 @@ export function Shutdown(SystemSuspending) {
 }
 
 export function onmanualLEDModeChanged() {
+	resetNetworkFrameState();
 	Twinkly.fetchDeviceLayoutType();
 }
 
 export function onxScaleChanged() {
+	resetNetworkFrameState();
 	Twinkly.fetchDeviceLayoutType();
 }
 
 export function onyScaleChanged() {
+	resetNetworkFrameState();
 	Twinkly.fetchDeviceLayoutType();
 }
 
@@ -89,6 +127,7 @@ function checkConnectionStatus() {
 			Twinkly.setLEDMode("rt");
 			Twinkly.decodeAuthToken();
 			Twinkly.fetchDeviceLayoutType();
+			resetNetworkFrameState();
 		}
 	}
 
@@ -97,15 +136,30 @@ function checkConnectionStatus() {
 
 function sendColors(overrideColor) {
 	const RGBData = grabColors(overrideColor);
+	const now = Date.now();
+	const deduplicate = typeof skipDuplicateFrames === "undefined" ||
+		(skipDuplicateFrames !== false && skipDuplicateFrames !== "false" && skipDuplicateFrames !== 0);
 
-	let packetIDX = 0;
-
-	while(RGBData.length > 900) {
-		Twinkly.sendGen3RTFrame(packetIDX, RGBData.splice(0, 900));
-		packetIDX++;
+	// Only suppress complete frames, never individual UDP fragments.
+	// Explicit shutdown colors bypass deduplication and frame timing.
+	if(overrideColor === undefined && deduplicate &&
+		lastSentFrameAt !== null && now >= lastSentFrameAt &&
+		now - lastSentFrameAt < NETWORK_REFRESH_MS &&
+		framesEqual(lastSentFrame, RGBData)) {
+		return;
 	}
 
-	Twinkly.sendGen3RTFrame(packetIDX, RGBData);
+	// Preserve upstream packet size, order and numbering. Do not mutate channel data.
+	let packetIDX = 0;
+	for(let offset = 0; offset < RGBData.length; offset += 900) {
+		Twinkly.sendGen3RTFrame(packetIDX++, RGBData.slice(offset, offset + 900));
+	}
+	if(RGBData.length === 0) {
+		Twinkly.sendGen3RTFrame(0, []);
+	}
+
+	lastSentFrame = RGBData.slice();
+	lastSentFrameAt = now;
 }
 
 function grabColors(overrideColor) {
